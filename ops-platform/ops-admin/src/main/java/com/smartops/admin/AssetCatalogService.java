@@ -39,6 +39,7 @@ public class AssetCatalogService {
         upsertPoint(new PointDefinition("ahu_supply_temp", "hvac-system-1", "project-shanghai-mall", "AHU Supply Temperature", "C", 1.0, 28.0, 10.0, false, EnergyAggregationMode.NONE, false, null));
         upsertPoint(new PointDefinition("lighting_zone_l1_state", "light-panel-01", "project-shanghai-mall", "Lighting Zone L1 State", "state", 1.0, 1.0, 0.0, true, EnergyAggregationMode.NONE, false, null));
         upsertPoint(new PointDefinition("lighting_zone_l1_kw", "light-panel-01", "project-shanghai-mall", "Lighting Zone L1 Power", "kW", 1.0, 65.0, 0.0, false, EnergyAggregationMode.POWER_INTEGRAL, true, 600.0));
+        upsertPoint(new PointDefinition("meter_chiller_01_kw", "meter-chiller-01", "project-shanghai-mall", "Chiller 01 Instantaneous Power", "kW", 1.0, 180.0, 0.0, false, EnergyAggregationMode.NONE, false, null));
         backfillSeedPointMetadata();
     }
 

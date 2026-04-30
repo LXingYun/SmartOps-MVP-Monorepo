@@ -13,6 +13,7 @@ public class GatewayProperties {
     private Polling polling = new Polling();
     private Mqtt mqtt = new Mqtt();
     private RemoteConfig remoteConfig = new RemoteConfig();
+    private OfflineQueue offlineQueue = new OfflineQueue();
     private List<CollectorDefinition> collectors = new ArrayList<>();
 
     public String getGatewayId() {
@@ -53,6 +54,14 @@ public class GatewayProperties {
 
     public void setRemoteConfig(RemoteConfig remoteConfig) {
         this.remoteConfig = remoteConfig;
+    }
+
+    public OfflineQueue getOfflineQueue() {
+        return offlineQueue;
+    }
+
+    public void setOfflineQueue(OfflineQueue offlineQueue) {
+        this.offlineQueue = offlineQueue;
     }
 
     public List<CollectorDefinition> getCollectors() {
@@ -213,6 +222,27 @@ public class GatewayProperties {
 
         public void setSyncIntervalMillis(long syncIntervalMillis) {
             this.syncIntervalMillis = syncIntervalMillis;
+        }
+    }
+
+    public static class OfflineQueue {
+        private String path = "./data/offline-queue.jsonl";
+        private int maxSize = 10000;
+
+        public String getPath() {
+            return path;
+        }
+
+        public void setPath(String path) {
+            this.path = path;
+        }
+
+        public int getMaxSize() {
+            return maxSize;
+        }
+
+        public void setMaxSize(int maxSize) {
+            this.maxSize = maxSize;
         }
     }
 

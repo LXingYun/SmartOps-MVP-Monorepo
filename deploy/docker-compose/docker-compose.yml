@@ -6,6 +6,10 @@ services:
     ports:
       - "1883:1883"
       - "18083:18083"
+    volumes:
+      - ./emqx/init-emqx.sh:/docker-entrypoint-init.d/init-emqx.sh:ro
+    depends_on:
+      - postgres
 
   postgres:
     image: timescale/timescaledb:latest-pg16
@@ -34,6 +38,11 @@ services:
       SMARTOPS_MQTT_INGEST_CLIENT_ID: smartops-platform-ingest
       SMARTOPS_MQTT_INGEST_TELEMETRY_TOPIC: telemetry/v1/+/+
       SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC: gateway/v1/+/status
+      SMARTOPS_MQTT_INGEST_DIRECT_WRITE_ENABLED: "true"
+      SMARTOPS_MQTT_PUBLISH_ENABLED: "true"
+      SMARTOPS_MQTT_PUBLISH_BROKER_URL: tcp://emqx:1883
+      SMARTOPS_MQTT_PUBLISH_CLIENT_ID: smartops-platform-publisher
+      SMARTOPS_MQTT_INGEST_CONTROL_ACK_TOPIC: control_ack/v1/+/+
     command: ["mvn", "-pl", "ops-api", "spring-boot:run"]
     ports:
       - "8080:8080"
@@ -58,6 +67,8 @@ services:
       SMARTOPS_GATEWAY_REMOTE_CONFIG_PASSWORD: smartops123
       SMARTOPS_GATEWAY_REMOTE_CONFIG_SYNC_INTERVAL: "60000"
       SMARTOPS_GATEWAY_POLLING_ENABLED: "false"
+      SMARTOPS_GATEWAY_SIMULATION_ENABLED: "true"
+      SMARTOPS_GATEWAY_SIMULATION_INTERVAL: "30000"
       SMARTOPS_GATEWAY_POLLING_DELAY: "30000"
       SMARTOPS_MODBUS_ENDPOINT: modbus-tcp://127.0.0.1:502
       SMARTOPS_OPCUA_ENDPOINT: opc.tcp://127.0.0.1:4840

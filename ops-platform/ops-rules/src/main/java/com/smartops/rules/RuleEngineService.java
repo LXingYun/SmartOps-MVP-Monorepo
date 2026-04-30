@@ -2,6 +2,7 @@ package com.smartops.rules;
 
 import com.smartops.admin.AssetCatalogService;
 import com.smartops.core.AlarmEvent;
+import com.smartops.core.AlarmGeneratedEvent;
 import com.smartops.core.AlarmSeverity;
 import com.smartops.core.AlarmStatus;
 import com.smartops.core.PointDefinition;
@@ -10,6 +11,7 @@ import com.smartops.core.PointReading;
 import com.smartops.core.Recommendation;
 import com.smartops.core.TelemetryEnvelope;
 import jakarta.annotation.PostConstruct;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -24,10 +26,12 @@ public class RuleEngineService {
 
     private final AssetCatalogService assetCatalogService;
     private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public RuleEngineService(AssetCatalogService assetCatalogService, JdbcTemplate jdbcTemplate) {
+    public RuleEngineService(AssetCatalogService assetCatalogService, JdbcTemplate jdbcTemplate, ApplicationEventPublisher eventPublisher) {
         this.assetCatalogService = assetCatalogService;
         this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     @PostConstruct
@@ -49,6 +53,7 @@ public class RuleEngineService {
                 System.currentTimeMillis()
         );
         saveAlarm(seededAlarm);
+        eventPublisher.publishEvent(new AlarmGeneratedEvent(seededAlarm));
         saveRecommendation(
                 "alarm-lighting-l1",
                 new Recommendation(
@@ -74,6 +79,15 @@ public class RuleEngineService {
             }
             double scaledValue = point.value() * point.scale();
             if (definition.highThreshold() != null && scaledValue > definition.highThreshold()) {
+                Integer existingOpen = jdbcTemplate.queryForObject(
+                        "select count(*) from alarm_events where project_id = ? and device_id = ? and point_code = ? and status = 'OPEN'",
+                        Integer.class,
+                        envelope.projectId(), envelope.deviceId(), point.pointCode()
+                );
+                if (existingOpen != null && existingOpen > 0) {
+                    continue;
+                }
+
                 String alarmId = UUID.randomUUID().toString();
                 AlarmEvent alarm = new AlarmEvent(
                         alarmId,
@@ -87,6 +101,7 @@ public class RuleEngineService {
                         envelope.ts()
                 );
                 saveAlarm(alarm);
+                eventPublisher.publishEvent(new AlarmGeneratedEvent(alarm));
                 saveRecommendation(
                         alarmId,
                         new Recommendation(

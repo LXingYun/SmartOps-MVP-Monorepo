@@ -3,7 +3,11 @@ package com.smartops.api;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartops.core.GatewayRuntimeStatus;
 import com.smartops.core.TelemetryEnvelope;
+import com.smartops.control.ControlService;
 import com.smartops.ingest.TelemetryIngestService;
+import com.smartops.rules.RuleEngineService;
+
+import java.util.Map;
 import jakarta.annotation.PreDestroy;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
@@ -28,15 +32,19 @@ public class MqttTelemetrySubscriber {
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetrySubscriber.class);
 
     private final TelemetryIngestService telemetryIngestService;
+    private final RuleEngineService ruleEngineService;
+    private final ControlService controlService;
     private final GatewayRuntimeSnapshotService gatewayRuntimeSnapshotService;
     private final ObjectMapper objectMapper;
     private final boolean enabled;
+    private final boolean directWriteEnabled;
     private final String brokerUrl;
     private final String configuredClientId;
     private final String username;
     private final String password;
     private final String telemetryTopic;
     private final String gatewayStatusTopic;
+    private final String controlAckTopic;
     private final int qos;
     private final long retryIntervalMillis;
 
@@ -45,28 +53,36 @@ public class MqttTelemetrySubscriber {
 
     public MqttTelemetrySubscriber(
             TelemetryIngestService telemetryIngestService,
+            RuleEngineService ruleEngineService,
+            ControlService controlService,
             GatewayRuntimeSnapshotService gatewayRuntimeSnapshotService,
             ObjectMapper objectMapper,
             @Value("${smartops.mqtt.ingest.enabled:false}") boolean enabled,
+            @Value("${smartops.mqtt.ingest.direct-write-enabled:false}") boolean directWriteEnabled,
             @Value("${smartops.mqtt.ingest.broker-url:tcp://localhost:1883}") String brokerUrl,
             @Value("${smartops.mqtt.ingest.client-id:}") String configuredClientId,
             @Value("${smartops.mqtt.ingest.username:}") String username,
             @Value("${smartops.mqtt.ingest.password:}") String password,
             @Value("${smartops.mqtt.ingest.telemetry-topic:telemetry/v1/+/+}") String telemetryTopic,
             @Value("${smartops.mqtt.ingest.gateway-status-topic:gateway/v1/+/status}") String gatewayStatusTopic,
+            @Value("${smartops.mqtt.ingest.control-ack-topic:control_ack/v1/+/+}") String controlAckTopic,
             @Value("${smartops.mqtt.ingest.qos:1}") int qos,
             @Value("${smartops.mqtt.ingest.retry-interval-millis:30000}") long retryIntervalMillis
     ) {
         this.telemetryIngestService = telemetryIngestService;
+        this.ruleEngineService = ruleEngineService;
+        this.controlService = controlService;
         this.gatewayRuntimeSnapshotService = gatewayRuntimeSnapshotService;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
+        this.directWriteEnabled = directWriteEnabled;
         this.brokerUrl = brokerUrl;
         this.configuredClientId = configuredClientId;
         this.username = username;
         this.password = password;
         this.telemetryTopic = telemetryTopic;
         this.gatewayStatusTopic = gatewayStatusTopic;
+        this.controlAckTopic = controlAckTopic;
         this.qos = qos;
         this.retryIntervalMillis = retryIntervalMillis;
     }
@@ -150,13 +166,18 @@ public class MqttTelemetrySubscriber {
 
         mqttClient.subscribe(telemetryTopic, qos);
         mqttClient.subscribe(gatewayStatusTopic, qos);
+        mqttClient.subscribe(controlAckTopic, qos);
         subscribed = true;
-        log.info("Subscribed to MQTT ingest topics {}, {}", telemetryTopic, gatewayStatusTopic);
+        log.info("Subscribed to MQTT ingest topics {}, {}, {}", telemetryTopic, gatewayStatusTopic, controlAckTopic);
     }
 
     private void handleMessage(String topic, MqttMessage message) {
         if (isGatewayStatusTopic(topic)) {
             handleGatewayStatusMessage(topic, message);
+            return;
+        }
+        if (isControlAckTopic(topic)) {
+            handleControlAckMessage(topic, message);
             return;
         }
         handleTelemetryMessage(topic, message);
@@ -166,10 +187,18 @@ public class MqttTelemetrySubscriber {
         return topic.startsWith("gateway/");
     }
 
+    private boolean isControlAckTopic(String topic) {
+        return topic.startsWith("control_ack/");
+    }
+
     private void handleTelemetryMessage(String topic, MqttMessage message) {
         try {
             TelemetryEnvelope envelope = objectMapper.readValue(message.getPayload(), TelemetryEnvelope.class);
-            telemetryIngestService.ingest(envelope);
+            if (directWriteEnabled) {
+                ruleEngineService.evaluate(envelope);
+            } else {
+                telemetryIngestService.ingest(envelope);
+            }
         } catch (Exception exception) {
             log.warn("Failed to ingest telemetry from topic {}: {}", topic, exception.getMessage());
         }
@@ -181,6 +210,22 @@ public class MqttTelemetrySubscriber {
             gatewayRuntimeSnapshotService.save(status);
         } catch (Exception exception) {
             log.warn("Failed to ingest gateway status from topic {}: {}", topic, exception.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void handleControlAckMessage(String topic, MqttMessage message) {
+        try {
+            Map<String, Object> ack = objectMapper.readValue(message.getPayload(), Map.class);
+            String commandId = (String) ack.get("commandId");
+            Boolean success = ack.get("success") instanceof Boolean ? (Boolean) ack.get("success") : false;
+            String ackMessage = ack.get("message") instanceof String ? (String) ack.get("message") : "";
+            if (commandId != null) {
+                controlService.updateExecutionResult(commandId, success, ackMessage);
+                log.info("Processed control ACK for command {}: success={}", commandId, success);
+            }
+        } catch (Exception exception) {
+            log.warn("Failed to process control ACK from topic {}: {}", topic, exception.getMessage());
         }
     }
 

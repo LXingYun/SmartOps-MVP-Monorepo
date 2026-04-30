@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Profile = {
   user: string;
@@ -291,6 +291,29 @@ export function App() {
         setLoadError("Platform data is temporarily unavailable. Please verify the backend services.");
       })
       .finally(() => setLoading(false));
+  }, [token]);
+
+  // Auto-refresh data every 30 seconds while logged in
+  useEffect(() => {
+    if (!token) return;
+    const id = setInterval(() => {
+      Promise.all([
+        requestJson<Overview>("/overview", token),
+        requestJson<Alarm[]>("/alarms", token),
+        requestJson<Recommendation[]>("/recommendations", token),
+        requestJson<WorkOrder[]>("/work-orders", token),
+        requestJson<PatrolTask[]>("/patrol-tasks", token),
+      ])
+        .then(([ov, al, rc, wo, pt]) => {
+          setOverview(ov);
+          setAlarms(al);
+          setRecommendations(rc);
+          setWorkOrders(wo);
+          setPatrolTasks(pt);
+        })
+        .catch(() => {}); // silent on refresh failure
+    }, 30_000);
+    return () => clearInterval(id);
   }, [token]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -906,8 +929,8 @@ export function App() {
                     >
                       <option value="MODBUS_TCP">MODBUS_TCP</option>
                       <option value="OPC_UA">OPC_UA</option>
-                      <option value="BACNET">BACNET</option>
-                      <option value="MQTT_BRIDGE">MQTT_BRIDGE</option>
+                      <option value="BACNET" disabled>BACNET (coming soon)</option>
+                      <option value="MQTT_BRIDGE" disabled>MQTT_BRIDGE (coming soon)</option>
                     </select>
                   </label>
                   <label className="field">

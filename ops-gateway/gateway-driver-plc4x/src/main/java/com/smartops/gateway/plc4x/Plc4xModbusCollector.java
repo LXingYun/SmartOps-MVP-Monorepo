@@ -9,6 +9,8 @@ import org.apache.plc4x.java.DefaultPlcDriverManager;
 import org.apache.plc4x.java.api.PlcConnection;
 import org.apache.plc4x.java.api.messages.PlcReadRequest;
 import org.apache.plc4x.java.api.messages.PlcReadResponse;
+import org.apache.plc4x.java.api.messages.PlcWriteRequest;
+import org.apache.plc4x.java.api.messages.PlcWriteResponse;
 import org.apache.plc4x.java.api.types.PlcResponseCode;
 import org.springframework.stereotype.Component;
 
@@ -68,6 +70,38 @@ public class Plc4xModbusCollector implements ProtocolCollector {
         }
     }
 
+    @Override
+    public WriteResult write(GatewayCollectorConfig config, String pointCode, Object value) {
+        GatewayPointBinding point = config.points().stream()
+                .filter(p -> p.pointCode().equals(pointCode))
+                .findFirst()
+                .orElse(null);
+
+        if (point == null) {
+            return new WriteResult(false, "Point " + pointCode + " not found in collector config");
+        }
+
+        try (PlcConnection connection = new DefaultPlcDriverManager().getConnection(buildConnectionString(config))) {
+            if (!connection.getMetadata().isWriteSupported()) {
+                return new WriteResult(false, "Modbus connection does not support writes");
+            }
+
+            Object writeValue = convertValue(value, point);
+            PlcWriteRequest.Builder builder = connection.writeRequestBuilder();
+            builder.addTagAddress(pointCode, point.address(), writeValue);
+
+            PlcWriteResponse response = builder.build().execute().get();
+            PlcResponseCode code = response.getResponseCode(pointCode);
+
+            if (code == PlcResponseCode.OK) {
+                return new WriteResult(true, "Modbus write successful: " + pointCode + " = " + writeValue);
+            }
+            return new WriteResult(false, "Modbus write rejected: " + code.name());
+        } catch (Exception exception) {
+            return new WriteResult(false, "Modbus write failed: " + exception.getMessage());
+        }
+    }
+
     private String buildConnectionString(GatewayCollectorConfig config) {
         String endpoint = config.endpoint();
         if (endpoint == null || endpoint.isBlank()) {
@@ -90,5 +124,19 @@ public class Plc4xModbusCollector implements ProtocolCollector {
             return flag ? scale : 0.0d;
         }
         throw new IllegalArgumentException("Unsupported Modbus value type: " + rawValue);
+    }
+
+    private Object convertValue(Object value, GatewayPointBinding point) {
+        if (point.address().startsWith("coil")) {
+            if (value instanceof Number n) return n.intValue() != 0;
+            if (value instanceof Boolean b) return b;
+            return Boolean.parseBoolean(String.valueOf(value));
+        }
+        if (value instanceof Number n) return n.intValue();
+        try {
+            return Integer.parseInt(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return (int) Double.parseDouble(String.valueOf(value));
+        }
     }
 }

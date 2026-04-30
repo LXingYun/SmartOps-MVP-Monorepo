@@ -35,3 +35,14 @@ smartops:
       gateway-status-topic: ${SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC:gateway/v1/+/status}
       qos: ${SMARTOPS_MQTT_INGEST_QOS:1}
       retry-interval-millis: ${SMARTOPS_MQTT_INGEST_RETRY_INTERVAL:30000}
+      direct-write-enabled: ${SMARTOPS_MQTT_INGEST_DIRECT_WRITE_ENABLED:false}
+      control-ack-topic: ${SMARTOPS_MQTT_INGEST_CONTROL_ACK_TOPIC:control_ack/v1/+/+}
+    publish:
+      enabled: ${SMARTOPS_MQTT_PUBLISH_ENABLED:false}
+      broker-url: ${SMARTOPS_MQTT_PUBLISH_BROKER_URL:tcp://localhost:1883}
+      client-id: ${SMARTOPS_MQTT_PUBLISH_CLIENT_ID:}
+      username: ${SMARTOPS_MQTT_PUBLISH_USERNAME:}
+      password: ${SMARTOPS_MQTT_PUBLISH_PASSWORD:}
+      event-topic-template: ${SMARTOPS_MQTT_PUBLISH_EVENT_TOPIC:event/v1/%s}
+      qos: ${SMARTOPS_MQTT_PUBLISH_QOS:1}
+      retry-interval-millis: ${SMARTOPS_MQTT_PUBLISH_RETRY_INTERVAL:30000}

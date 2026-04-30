@@ -84,6 +84,20 @@ alter table point_definitions add column if not exists baseline_daily_kwh double
 create index if not exists idx_telemetry_project_ts on telemetry_records (project_id, ts);
 create index if not exists idx_telemetry_project_point_ts on telemetry_records (project_id, point_code, ts);
 
+create table if not exists control_audit (
+    command_id varchar(128) primary key,
+    project_id varchar(128) not null,
+    device_id varchar(128) not null,
+    point_code varchar(128) not null,
+    action varchar(64) not null,
+    requested_by varchar(128) not null,
+    approved boolean not null,
+    executed boolean not null,
+    message varchar(512),
+    submitted_at bigint not null,
+    executed_at bigint
+);
+
 create table if not exists app_users (
     username varchar(128) primary key,
     password_hash varchar(255) not null,

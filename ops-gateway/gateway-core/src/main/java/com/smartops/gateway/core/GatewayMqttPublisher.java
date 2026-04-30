@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,12 +24,14 @@ public class GatewayMqttPublisher {
 
     private final GatewayProperties properties;
     private final ObjectMapper objectMapper;
+    private final OfflineQueueService offlineQueue;
 
     private MqttClient mqttClient;
 
-    public GatewayMqttPublisher(GatewayProperties properties, ObjectMapper objectMapper) {
+    public GatewayMqttPublisher(GatewayProperties properties, ObjectMapper objectMapper, OfflineQueueService offlineQueue) {
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.offlineQueue = offlineQueue;
     }
 
     public boolean isEnabled() {
@@ -57,10 +60,21 @@ public class GatewayMqttPublisher {
         return properties.getMqtt().isHttpFallbackEnabled();
     }
 
+    public synchronized void publishRaw(String topic, MqttMessage message) {
+        try {
+            ensureConnected();
+            mqttClient.publish(topic, message);
+        } catch (MqttException exception) {
+            throw new IllegalStateException("Failed to publish raw MQTT message to " + topic + ": " + exception.getMessage(), exception);
+        }
+    }
+
     private synchronized void publish(String topic, Object payload) {
         if (!isEnabled()) {
             throw new IllegalStateException("MQTT publishing is disabled.");
         }
+
+        drainQueue();
 
         try {
             ensureConnected();
@@ -70,7 +84,32 @@ public class GatewayMqttPublisher {
             message.setRetained(false);
             mqttClient.publish(topic, message);
         } catch (MqttException | JsonProcessingException exception) {
-            throw new IllegalStateException("Failed to publish MQTT message to " + topic + ": " + exception.getMessage(), exception);
+            log.warn("MQTT publish failed to {}, enqueueing offline: {}", topic, exception.getMessage());
+            try {
+                byte[] bytes = objectMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8);
+                offlineQueue.enqueue(topic, bytes, properties.getMqtt().getQos());
+            } catch (JsonProcessingException jsonEx) {
+                throw new IllegalStateException("Failed to serialize payload for offline queue: " + jsonEx.getMessage(), jsonEx);
+            }
+        }
+    }
+
+    private void drainQueue() {
+        if (!isEnabled() || mqttClient == null || !mqttClient.isConnected()) {
+            return;
+        }
+        List<OfflineQueueService.OfflineMessage> pending = offlineQueue.drain();
+        for (OfflineQueueService.OfflineMessage msg : pending) {
+            try {
+                MqttMessage mqttMessage = new MqttMessage(msg.payload());
+                mqttMessage.setQos(msg.qos());
+                mqttMessage.setRetained(false);
+                mqttClient.publish(msg.topic(), mqttMessage);
+            } catch (MqttException exception) {
+                log.warn("Failed to drain offline message to {}, re-enqueueing: {}", msg.topic(), exception.getMessage());
+                offlineQueue.enqueue(msg.topic(), msg.payload(), msg.qos());
+                break; // stop draining on failure
+            }
         }
     }
 

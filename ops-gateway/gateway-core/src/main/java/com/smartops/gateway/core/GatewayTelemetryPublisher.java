@@ -11,12 +11,17 @@ import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class GatewayTelemetryPublisher {
+
+    private static final AtomicLong chillerKwhAccumulator = new AtomicLong(482000); // starting cumulative kWh * 100
 
     private final RestTemplate restTemplate;
     private final GatewayProperties properties;
@@ -53,17 +58,7 @@ public class GatewayTelemetryPublisher {
         );
 
         if (gatewayMqttPublisher.isEnabled()) {
-            try {
-                return gatewayMqttPublisher.publishTelemetry(result.projectId(), result.deviceId(), payload);
-            } catch (RuntimeException mqttFailure) {
-                if (!gatewayMqttPublisher.isHttpFallbackEnabled()) {
-                    throw mqttFailure;
-                }
-                Map<String, Object> httpFallback = new LinkedHashMap<>();
-                httpFallback.put("mqttError", mqttFailure.getMessage());
-                httpFallback.put("httpFallback", publishHttp(payload));
-                return httpFallback;
-            }
+            return gatewayMqttPublisher.publishTelemetry(result.projectId(), result.deviceId(), payload);
         }
 
         return publishHttp(payload);
@@ -91,18 +86,52 @@ public class GatewayTelemetryPublisher {
     }
 
     public Map<?, ?> publishDemoTelemetry() {
-        GatewayReadResult result = new GatewayReadResult(
-                "demo-simulator",
-                "SIMULATION",
-                "project-shanghai-mall",
-                "light-panel-01",
+        int hour = LocalTime.now().getHour();
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+
+        // Lighting power: sine wave around 75 kW, peaks at noon, low at night
+        double lightingKw = 75 + 15 * Math.sin((hour - 6) * Math.PI / 12) + rng.nextDouble(-3, 3);
+        if (hour < 6 || hour > 23) lightingKw = 5 + rng.nextDouble(0, 3); // overnight standby
+        lightingKw = Math.max(0, lightingKw);
+
+        // Lighting state: on during business hours
+        double lightingState = (hour >= 6 && hour <= 23) ? 1.0 : 0.0;
+
+        // AHU supply temp: higher during day, lower at night
+        double ahuTemp = 24 + 5 * Math.sin((hour - 6) * Math.PI / 14) + rng.nextDouble(-0.5, 0.5);
+        if (hour < 6 || hour > 22) ahuTemp = 20 + rng.nextDouble(-1, 1);
+
+        // Chiller cumulative kWh: monotonically increasing
+        long chillerRaw = chillerKwhAccumulator.addAndGet(rng.nextLong(50, 300));
+        double chillerKwh = chillerRaw / 100.0;
+
+        // Chiller instantaneous power
+        double chillerKw = 120 + 40 * Math.sin((hour - 6) * Math.PI / 12) + rng.nextDouble(-5, 5);
+        if (hour < 6 || hour > 22) chillerKw = 10 + rng.nextDouble(0, 5);
+        chillerKw = Math.max(0, chillerKw);
+
+        GatewayReadResult lightingResult = new GatewayReadResult(
+                "demo-simulator", "SIMULATION",
+                "project-shanghai-mall", "light-panel-01",
                 System.currentTimeMillis(),
                 List.of(
-                        new GatewayPointValue("lighting_zone_l1_kw", 74.5, "GOOD", "kW", 1.0, 74.5),
-                        new GatewayPointValue("lighting_zone_l1_state", 1.0, "GOOD", "state", 1.0, 1.0),
-                        new GatewayPointValue("ahu_supply_temp", 29.4, "GOOD", "C", 1.0, 29.4)
+                        new GatewayPointValue("lighting_zone_l1_kw", Math.round(lightingKw * 10.0) / 10.0, "GOOD", "kW", 1.0, lightingKw),
+                        new GatewayPointValue("lighting_zone_l1_state", lightingState, "GOOD", "state", 1.0, lightingState),
+                        new GatewayPointValue("ahu_supply_temp", Math.round(ahuTemp * 10.0) / 10.0, "GOOD", "C", 1.0, ahuTemp)
                 )
         );
-        return publish(result);
+
+        GatewayReadResult chillerResult = new GatewayReadResult(
+                "demo-simulator", "SIMULATION",
+                "project-shanghai-mall", "meter-chiller-01",
+                System.currentTimeMillis(),
+                List.of(
+                        new GatewayPointValue("chiller_01_kwh_total", Math.round(chillerKwh * 100.0) / 100.0, "GOOD", "kWh", 1.0, chillerKwh),
+                        new GatewayPointValue("meter_chiller_01_kw", Math.round(chillerKw * 10.0) / 10.0, "GOOD", "kW", 1.0, chillerKw)
+                )
+        );
+
+        publish(chillerResult);
+        return publish(lightingResult);
     }
 }

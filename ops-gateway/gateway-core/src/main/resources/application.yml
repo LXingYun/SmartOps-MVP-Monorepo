@@ -15,6 +15,12 @@ smartops:
       http-fallback-enabled: ${SMARTOPS_GATEWAY_MQTT_HTTP_FALLBACK_ENABLED:true}
       telemetry-topic-template: ${SMARTOPS_GATEWAY_MQTT_TELEMETRY_TOPIC:telemetry/v1/%s/%s}
       status-topic-template: ${SMARTOPS_GATEWAY_MQTT_STATUS_TOPIC:gateway/v1/%s/status}
+      reconnect-interval-millis: ${SMARTOPS_GATEWAY_MQTT_RECONNECT_INTERVAL:30000}
+    offline-queue:
+      path: ${SMARTOPS_GATEWAY_OFFLINE_QUEUE_PATH:./data/offline-queue.jsonl}
+      max-size: ${SMARTOPS_GATEWAY_OFFLINE_QUEUE_MAX_SIZE:10000}
+    heartbeat:
+      interval-millis: ${SMARTOPS_GATEWAY_HEARTBEAT_INTERVAL:30000}
     remote-config:
       enabled: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_ENABLED:true}
       local-fallback-enabled: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_LOCAL_FALLBACK:true}
@@ -24,6 +30,9 @@ smartops:
     polling:
       enabled: ${SMARTOPS_GATEWAY_POLLING_ENABLED:false}
       fixed-delay-millis: ${SMARTOPS_GATEWAY_POLLING_DELAY:30000}
+    simulation:
+      enabled: ${SMARTOPS_GATEWAY_SIMULATION_ENABLED:true}
+      interval-millis: ${SMARTOPS_GATEWAY_SIMULATION_INTERVAL:30000}
     collectors:
       - collector-id: lighting-modbus-demo
         protocol: MODBUS_TCP

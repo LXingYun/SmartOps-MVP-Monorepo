@@ -106,7 +106,6 @@ public class GatewayPollingService {
             Map<?, ?> published = publisher.publish(result);
             runtime.lastPublishedAt = System.currentTimeMillis();
             runtime.state = "PUBLISHED";
-            publisher.publishStatus(status());
 
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("collectorId", result.collectorId());
@@ -120,7 +119,6 @@ public class GatewayPollingService {
         } catch (RuntimeException exception) {
             runtime.state = "ERROR";
             runtime.lastError = exception.getMessage();
-            publisher.publishStatus(status());
             throw exception;
         }
     }

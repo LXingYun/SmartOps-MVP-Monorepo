@@ -2,23 +2,27 @@ package com.smartops.control;
 
 import com.smartops.admin.AssetCatalogService;
 import com.smartops.core.ControlCommand;
+import com.smartops.core.ControlCommandApprovedEvent;
 import com.smartops.core.ControlResult;
 import com.smartops.core.PointDefinition;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 @Service
 public class ControlService {
 
     private final AssetCatalogService assetCatalogService;
-    private final List<ControlResult> auditTrail = new ArrayList<>();
+    private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public ControlService(AssetCatalogService assetCatalogService) {
+    public ControlService(AssetCatalogService assetCatalogService, JdbcTemplate jdbcTemplate, ApplicationEventPublisher eventPublisher) {
         this.assetCatalogService = assetCatalogService;
+        this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     public synchronized ControlResult submit(ControlCommand command) {
@@ -26,21 +30,60 @@ public class ControlService {
         boolean lowRisk = pointDefinition != null && pointDefinition.lowRiskWritable();
         boolean withinWindow = LocalTime.now().getHour() >= 6 && LocalTime.now().getHour() <= 23;
         boolean approved = lowRisk && withinWindow;
-        ControlResult result = new ControlResult(
+        String message = approved
+                ? "Approved for low-risk execution and queued for gateway delivery."
+                : "Rejected because the point is not low-risk writable or is outside the control window.";
+
+        ControlResult result = new ControlResult(command.commandId(), approved, false, message);
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO control_audit (command_id, project_id, device_id, point_code, action, requested_by, approved, executed, message, submitted_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (command_id) DO NOTHING
+                """,
                 command.commandId(),
+                command.projectId(),
+                command.deviceId(),
+                command.pointCode(),
+                command.action(),
+                command.requestedBy(),
                 approved,
-                approved,
-                approved
-                        ? "Approved for low-risk execution and queued for gateway delivery."
-                        : "Rejected because the point is not low-risk writable or is outside the control window."
+                false,
+                message,
+                System.currentTimeMillis()
         );
-        auditTrail.add(result);
+
+        if (approved) {
+            eventPublisher.publishEvent(new ControlCommandApprovedEvent(command));
+        }
+
         return result;
     }
 
-    public synchronized List<ControlResult> auditTrail() {
-        return auditTrail.stream()
-                .sorted(Comparator.comparing(ControlResult::commandId))
-                .toList();
+    public void updateExecutionResult(String commandId, boolean executed, String message) {
+        jdbcTemplate.update(
+                "UPDATE control_audit SET executed = ?, message = ?, executed_at = ? WHERE command_id = ?",
+                executed,
+                message,
+                System.currentTimeMillis(),
+                commandId
+        );
+    }
+
+    public List<ControlResult> auditTrail() {
+        return jdbcTemplate.query(
+                """
+                SELECT command_id, approved, executed, message
+                FROM control_audit
+                ORDER BY submitted_at DESC
+                """,
+                (rs, rowNum) -> new ControlResult(
+                        rs.getString("command_id"),
+                        rs.getBoolean("approved"),
+                        rs.getBoolean("executed"),
+                        rs.getString("message")
+                )
+        );
     }
 }
