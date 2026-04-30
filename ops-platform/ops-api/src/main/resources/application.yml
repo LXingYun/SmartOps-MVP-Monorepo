@@ -24,6 +24,22 @@ smartops:
     session-hours: ${SMARTOPS_AUTH_SESSION_HOURS:12}
   gateway:
     runtime-base-url: ${SMARTOPS_GATEWAY_RUNTIME_BASE_URL:http://localhost:8090}
+  tdengine:
+    enabled: ${SMARTOPS_TDENGINE_ENABLED:false}
+    jdbc-url: ${SMARTOPS_TDENGINE_JDBC_URL:jdbc:TAOS-RS://localhost:6041}
+    username: ${SMARTOPS_TDENGINE_USERNAME:root}
+    password: ${SMARTOPS_TDENGINE_PASSWORD:taosdata}
+    database: ${SMARTOPS_TDENGINE_DATABASE:smartops_ts}
+    auto-init: ${SMARTOPS_TDENGINE_AUTO_INIT:true}
+  neuronex:
+    enabled: ${SMARTOPS_NEURONEX_ENABLED:false}
+    base-url: ${SMARTOPS_NEURONEX_BASE_URL:http://localhost:8085}
+    username: ${SMARTOPS_NEURONEX_USERNAME:admin}
+    password: ${SMARTOPS_NEURONEX_PASSWORD:0000}
+    uplink-topic: ${SMARTOPS_NEURONEX_UPLINK_TOPIC:neuronex/v1/uplink}
+    status-topic: ${SMARTOPS_NEURONEX_STATUS_TOPIC:neuronex/v1/status}
+    write-req-topic: ${SMARTOPS_NEURONEX_WRITE_REQ_TOPIC:neuronex/v1/write/req}
+    write-resp-topic: ${SMARTOPS_NEURONEX_WRITE_RESP_TOPIC:neuronex/v1/write/resp}
   mqtt:
     ingest:
       enabled: ${SMARTOPS_MQTT_INGEST_ENABLED:false}
@@ -44,5 +60,6 @@ smartops:
       username: ${SMARTOPS_MQTT_PUBLISH_USERNAME:}
       password: ${SMARTOPS_MQTT_PUBLISH_PASSWORD:}
       event-topic-template: ${SMARTOPS_MQTT_PUBLISH_EVENT_TOPIC:event/v1/%s}
+      control-ack-topic-template: ${SMARTOPS_MQTT_PUBLISH_CONTROL_ACK_TOPIC:control_ack/v1/%s/%s}
       qos: ${SMARTOPS_MQTT_PUBLISH_QOS:1}
       retry-interval-millis: ${SMARTOPS_MQTT_PUBLISH_RETRY_INTERVAL:30000}

@@ -85,16 +85,23 @@ public class MqttCommandPublisher {
             return;
         }
         try {
-            ensureConnected();
             String topic = String.format(controlTopicTemplate, command.projectId(), command.deviceId());
-            byte[] payload = objectMapper.writeValueAsBytes(command);
-            MqttMessage message = new MqttMessage(payload);
-            message.setQos(controlQos);
-            mqttClient.publish(topic, message);
+            publishJson(topic, command, controlQos);
             log.info("Published control command {} to {}", command.commandId(), topic);
         } catch (Exception exception) {
             log.warn("Failed to publish control command {} to MQTT: {}", command.commandId(), exception.getMessage());
         }
+    }
+
+    public void publishJson(String topic, Object payload, int qos) throws Exception {
+        if (!enabled) {
+            return;
+        }
+        ensureConnected();
+        byte[] bytes = objectMapper.writeValueAsBytes(payload);
+        MqttMessage message = new MqttMessage(bytes);
+        message.setQos(qos);
+        mqttClient.publish(topic, message);
     }
 
     private void ensureConnected() throws MqttException {

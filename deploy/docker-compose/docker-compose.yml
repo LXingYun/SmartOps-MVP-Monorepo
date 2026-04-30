@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   emqx:
     image: emqx/emqx:5.7
@@ -8,8 +6,6 @@ services:
       - "18083:18083"
     volumes:
       - ./emqx/init-emqx.sh:/docker-entrypoint-init.d/init-emqx.sh:ro
-    depends_on:
-      - postgres
 
   postgres:
     image: timescale/timescaledb:latest-pg16
@@ -27,56 +23,67 @@ services:
     working_dir: /workspace/ops-platform
     volumes:
       - ../../ops-platform:/workspace/ops-platform
+      - smartops-maven-cache:/root/.m2
     environment:
       SMARTOPS_DATASOURCE_URL: jdbc:postgresql://postgres:5432/smartops
       SMARTOPS_DATASOURCE_USERNAME: smartops
       SMARTOPS_DATASOURCE_PASSWORD: smartops
       SMARTOPS_DATASOURCE_DRIVER: org.postgresql.Driver
-      SMARTOPS_GATEWAY_RUNTIME_BASE_URL: http://gateway:8090
+      SMARTOPS_TDENGINE_ENABLED: "true"
+      SMARTOPS_TDENGINE_JDBC_URL: jdbc:TAOS-RS://tdengine:6041
+      SMARTOPS_TDENGINE_USERNAME: root
+      SMARTOPS_TDENGINE_PASSWORD: taosdata
+      SMARTOPS_TDENGINE_DATABASE: smartops_ts
+      SMARTOPS_TDENGINE_AUTO_INIT: "true"
+      SMARTOPS_NEURONEX_ENABLED: "true"
+      SMARTOPS_NEURONEX_BASE_URL: http://neuronex:8085
+      SMARTOPS_NEURONEX_USERNAME: admin
+      SMARTOPS_NEURONEX_PASSWORD: 0000
+      SMARTOPS_NEURONEX_UPLINK_TOPIC: neuronex/v1/uplink
+      SMARTOPS_NEURONEX_STATUS_TOPIC: neuronex/v1/status
+      SMARTOPS_NEURONEX_WRITE_REQ_TOPIC: neuronex/v1/write/req
+      SMARTOPS_NEURONEX_WRITE_RESP_TOPIC: neuronex/v1/write/resp
       SMARTOPS_MQTT_INGEST_ENABLED: "true"
       SMARTOPS_MQTT_INGEST_BROKER_URL: tcp://emqx:1883
       SMARTOPS_MQTT_INGEST_CLIENT_ID: smartops-platform-ingest
       SMARTOPS_MQTT_INGEST_TELEMETRY_TOPIC: telemetry/v1/+/+
       SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC: gateway/v1/+/status
-      SMARTOPS_MQTT_INGEST_DIRECT_WRITE_ENABLED: "true"
+      SMARTOPS_MQTT_INGEST_DIRECT_WRITE_ENABLED: "false"
       SMARTOPS_MQTT_PUBLISH_ENABLED: "true"
       SMARTOPS_MQTT_PUBLISH_BROKER_URL: tcp://emqx:1883
       SMARTOPS_MQTT_PUBLISH_CLIENT_ID: smartops-platform-publisher
       SMARTOPS_MQTT_INGEST_CONTROL_ACK_TOPIC: control_ack/v1/+/+
-    command: ["mvn", "-pl", "ops-api", "spring-boot:run"]
+    command: ["mvn", "-pl", "ops-api", "-am", "spring-boot:run"]
     ports:
       - "8080:8080"
     depends_on:
       - postgres
+      - tdengine
+      - emqx
+      - neuronex
+
+  tdengine:
+    image: tdengine/tsdb:3.4.1.6
+    ports:
+      - "6030:6030"
+      - "6041:6041"
+      - "6060:6060"
+    volumes:
+      - smartops-tdengine-data:/var/lib/taos
+      - smartops-tdengine-log:/var/log/taos
+
+  neuronex:
+    image: emqx/neuronex:3.7.1
+    ports:
+      - "8085:8085"
+    volumes:
+      - smartops-neuronex:/opt/neuronex/data
+    depends_on:
       - emqx
 
-  gateway:
-    image: maven:3.9.8-eclipse-temurin-17
-    working_dir: /workspace/ops-gateway
-    volumes:
-      - ../../ops-gateway:/workspace/ops-gateway
-    environment:
-      SMARTOPS_PLATFORM_BASE_URL: http://platform:8080
-      SMARTOPS_GATEWAY_MQTT_ENABLED: "true"
-      SMARTOPS_GATEWAY_MQTT_BROKER_URL: tcp://emqx:1883
-      SMARTOPS_GATEWAY_MQTT_CLIENT_ID: smartops-gateway-publisher
-      SMARTOPS_GATEWAY_MQTT_HTTP_FALLBACK_ENABLED: "true"
-      SMARTOPS_GATEWAY_REMOTE_CONFIG_ENABLED: "true"
-      SMARTOPS_GATEWAY_REMOTE_CONFIG_LOCAL_FALLBACK: "true"
-      SMARTOPS_GATEWAY_REMOTE_CONFIG_USERNAME: ops.admin
-      SMARTOPS_GATEWAY_REMOTE_CONFIG_PASSWORD: smartops123
-      SMARTOPS_GATEWAY_REMOTE_CONFIG_SYNC_INTERVAL: "60000"
-      SMARTOPS_GATEWAY_POLLING_ENABLED: "false"
-      SMARTOPS_GATEWAY_SIMULATION_ENABLED: "true"
-      SMARTOPS_GATEWAY_SIMULATION_INTERVAL: "30000"
-      SMARTOPS_GATEWAY_POLLING_DELAY: "30000"
-      SMARTOPS_MODBUS_ENDPOINT: modbus-tcp://127.0.0.1:502
-      SMARTOPS_OPCUA_ENDPOINT: opc.tcp://127.0.0.1:4840
-    command: ["mvn", "-pl", "gateway-core", "spring-boot:run"]
-    ports:
-      - "8090:8090"
-    depends_on:
-      - platform
-
 volumes:
+  smartops-maven-cache:
   smartops-postgres:
+  smartops-tdengine-data:
+  smartops-tdengine-log:
+  smartops-neuronex:

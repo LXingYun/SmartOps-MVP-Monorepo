@@ -71,6 +71,19 @@ public class ControlService {
         );
     }
 
+    public ControlAuditContext findAuditContext(String commandId) {
+        List<ControlAuditContext> results = jdbcTemplate.query(
+                "select command_id, project_id, device_id from control_audit where command_id = ?",
+                (rs, rowNum) -> new ControlAuditContext(
+                        rs.getString("command_id"),
+                        rs.getString("project_id"),
+                        rs.getString("device_id")
+                ),
+                commandId
+        );
+        return results.isEmpty() ? null : results.get(0);
+    }
+
     public List<ControlResult> auditTrail() {
         return jdbcTemplate.query(
                 """

@@ -86,7 +86,9 @@ class PlatformControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].collectorId").exists())
-                .andExpect(jsonPath("$[0].points[0].pointCode").exists());
+                .andExpect(jsonPath("$[0].points[0].pointCode").exists())
+                .andExpect(jsonPath("$[0].points[0].dataType").exists())
+                .andExpect(jsonPath("$[0].points[0].attribute").exists());
     }
 
     @Test

@@ -1,92 +1,94 @@
 # Gateway Protocol Setup
 
-## Gateway runtime
+## Default runtime
 
-- Gateway service port: `8090`
-- Status endpoint: `GET /gateway/status`
-- Manual polling all enabled collectors: `POST /gateway/poll`
-- Manual polling single collector: `POST /gateway/poll/{collectorId}`
-- Force sync collectors from platform: `POST /gateway/config/sync`
-- Demo telemetry push: `POST /gateway/simulate`
+- Default delivery path is now `platform + EMQX + NeuronEX`.
+- NeuronEX HTTP API / Web UI port: `8085`
+- Platform runtime endpoints stay the same:
+  - `GET /api/gateway/status`
+  - `POST /api/gateway/status/sync`
+- `ops-gateway` stays in the repo for migration and simulation, but it is no longer part of the default compose stack.
 
-## Platform config sync
+## Platform-managed collector sync
 
-- Gateway can pull collector config from platform `GET /api/gateway/collectors`
-- Auth is performed via platform login using:
-  - `SMARTOPS_GATEWAY_REMOTE_CONFIG_USERNAME`
-  - `SMARTOPS_GATEWAY_REMOTE_CONFIG_PASSWORD`
-- Remote sync toggles:
-  - `SMARTOPS_GATEWAY_REMOTE_CONFIG_ENABLED`
-  - `SMARTOPS_GATEWAY_REMOTE_CONFIG_LOCAL_FALLBACK`
-  - `SMARTOPS_GATEWAY_REMOTE_CONFIG_SYNC_INTERVAL`
-- If platform sync fails and local fallback is enabled, gateway falls back to local collector definitions in its own `application.yml`
+- Platform remains the single source of truth for collector configuration at `GET /api/gateway/collectors`.
+- When `SMARTOPS_NEURONEX_ENABLED=true`, the platform sync service upserts NeuronEX south nodes, one fixed group `default`, tags, and the MQTT north app.
+- Mapping rules:
+  - `collectorId -> NeuronEX south node name`
+  - `pollIntervalMillis -> default group interval`
+  - `pointCode -> tag name`
+  - `dataType / attribute / address / unit / scale -> tag settings`
+- Disabled collectors are stopped in NeuronEX, but not deleted.
 
-## MQTT uplink
+## MQTT flow
 
-- Telemetry topic template: `telemetry/v1/{projectId}/{deviceId}`
-- Gateway status topic template: `gateway/v1/{gatewayId}/status`
-- Platform can subscribe to telemetry with:
+- Legacy telemetry remains supported on `telemetry/v1/{projectId}/{deviceId}`.
+- NeuronEX uplink topic: `neuronex/v1/uplink`
+- NeuronEX status topic: `neuronex/v1/status`
+- NeuronEX write request topic: `neuronex/v1/write/req`
+- NeuronEX write response topic: `neuronex/v1/write/resp`
+- Compatibility ACK topic remains `control_ack/v1/{projectId}/{deviceId}`.
+- Platform subscriptions:
   - `SMARTOPS_MQTT_INGEST_ENABLED`
   - `SMARTOPS_MQTT_INGEST_BROKER_URL`
   - `SMARTOPS_MQTT_INGEST_CLIENT_ID`
   - `SMARTOPS_MQTT_INGEST_TELEMETRY_TOPIC`
   - `SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC`
-- Gateway can publish telemetry/status with:
-  - `SMARTOPS_GATEWAY_MQTT_ENABLED`
-  - `SMARTOPS_GATEWAY_MQTT_BROKER_URL`
-  - `SMARTOPS_GATEWAY_MQTT_CLIENT_ID`
-  - `SMARTOPS_GATEWAY_MQTT_HTTP_FALLBACK_ENABLED`
-- If MQTT publishing fails and HTTP fallback is enabled, gateway falls back to `POST /api/telemetry`.
-- Platform now stores the latest gateway status snapshot from MQTT, so the admin backend can display gateway health even when direct HTTP polling is temporarily unavailable.
+  - `SMARTOPS_MQTT_INGEST_DIRECT_WRITE_ENABLED`
+- NeuronEX management:
+  - `SMARTOPS_NEURONEX_ENABLED`
+  - `SMARTOPS_NEURONEX_BASE_URL`
+  - `SMARTOPS_NEURONEX_USERNAME`
+  - `SMARTOPS_NEURONEX_PASSWORD`
+  - `SMARTOPS_NEURONEX_UPLINK_TOPIC`
+  - `SMARTOPS_NEURONEX_STATUS_TOPIC`
+  - `SMARTOPS_NEURONEX_WRITE_REQ_TOPIC`
+  - `SMARTOPS_NEURONEX_WRITE_RESP_TOPIC`
 
-## Modbus TCP collector
+## Storage path
+
+- Business tables stay in PostgreSQL.
+- Telemetry and energy history now default to `TDengine`.
+- Required TDengine settings:
+  - `SMARTOPS_TDENGINE_ENABLED`
+  - `SMARTOPS_TDENGINE_JDBC_URL`
+  - `SMARTOPS_TDENGINE_USERNAME`
+  - `SMARTOPS_TDENGINE_PASSWORD`
+  - `SMARTOPS_TDENGINE_DATABASE`
+  - `SMARTOPS_TDENGINE_AUTO_INIT`
+- `telemetry_records` remains in the platform schema as a fallback path for local development or TDengine-disabled runs.
+- Default compose disables EMQX database bridges; telemetry is ingested by the platform over MQTT and then written to TDengine.
+
+## Collector address conventions
 
 Default sample collector id: `lighting-modbus-demo`
 
-Configuration fields:
-
 - `protocol: MODBUS_TCP`
 - `endpoint: modbus-tcp://<host>:<port>`
-- `unit-id: <slave-id>`
-- `points[].address`: PLC4X Modbus address syntax such as:
-  - `holding-register:1`
-  - `holding-register:20:UINT[10]`
-  - `coil:1`
-
-## OPC UA collector
+- `unitId: <slave-id>`
+- `points[].address`: NeuronEX Modbus TCP style such as:
+  - `1!400001`
+  - `1!400020`
+  - `1!00001`
 
 Default sample collector id: `ahu-opcua-demo`
-
-Configuration fields:
 
 - `protocol: OPC_UA`
 - `endpoint: opc.tcp://<host>:<port>`
 - Optional auth:
   - `username`
   - `password`
-- `points[].address`: PLC4X OPC UA address syntax such as:
-  - `ns=2;s=HelloWorld/ScalarTypes/Boolean`
-  - `ns=2;s=HelloWorld/ScalarTypes/Boolean;BOOL`
-  - `ns=1;i=1337;DINT`
+- `points[].address`: OPC UA node ids such as:
+  - `ns=2;s=Demo.Dynamic.Scalar.Double`
+  - `ns=2;s=Demo.Dynamic.Scalar.Boolean`
 
-## Environment variables
+BACnet is now supported as a platform-configurable NeuronEX southbound option:
 
-- `SMARTOPS_PLATFORM_BASE_URL`
-- `SMARTOPS_MQTT_INGEST_ENABLED`
-- `SMARTOPS_MQTT_INGEST_BROKER_URL`
-- `SMARTOPS_MQTT_INGEST_CLIENT_ID`
-- `SMARTOPS_MQTT_INGEST_TELEMETRY_TOPIC`
-- `SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC`
-- `SMARTOPS_GATEWAY_MQTT_ENABLED`
-- `SMARTOPS_GATEWAY_MQTT_BROKER_URL`
-- `SMARTOPS_GATEWAY_MQTT_CLIENT_ID`
-- `SMARTOPS_GATEWAY_POLLING_ENABLED`
-- `SMARTOPS_GATEWAY_POLLING_DELAY`
-- `SMARTOPS_MODBUS_ENDPOINT`
-- `SMARTOPS_OPCUA_ENDPOINT`
+- `protocol: BACNET`
+- `endpoint: bacnet://<host>:<port>`
 
 ## Notes
 
-- Collectors are defined in [application.yml](/C:/Users/Crazy/Documents/Codex/2026-04-29/new-chat/ops-gateway/gateway-core/src/main/resources/application.yml).
-- Both Modbus and OPC UA drivers publish the same telemetry envelope, either through MQTT topics or the existing `/api/telemetry` HTTP fallback.
-- The sample collectors are disabled by default. Set `enabled: true` in gateway config before polling.
+- Sample collectors are disabled by default. Enable them in the admin collector editor before syncing.
+- Manual edits made inside the NeuronEX console are not written back to platform config and may be overwritten on the next platform sync.
+- `MQTT_BRIDGE` remains out of the NeuronEX replacement scope for this MVP revision.

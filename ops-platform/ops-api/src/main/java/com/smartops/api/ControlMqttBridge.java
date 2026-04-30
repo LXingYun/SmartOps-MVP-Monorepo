@@ -12,13 +12,18 @@ public class ControlMqttBridge {
     private static final Logger log = LoggerFactory.getLogger(ControlMqttBridge.class);
 
     private final MqttCommandPublisher mqttCommandPublisher;
+    private final NeuronExProperties neuronExProperties;
 
-    public ControlMqttBridge(MqttCommandPublisher mqttCommandPublisher) {
+    public ControlMqttBridge(MqttCommandPublisher mqttCommandPublisher, NeuronExProperties neuronExProperties) {
         this.mqttCommandPublisher = mqttCommandPublisher;
+        this.neuronExProperties = neuronExProperties;
     }
 
     @EventListener(ControlCommandApprovedEvent.class)
     public void onCommandApproved(ControlCommandApprovedEvent event) {
+        if (neuronExProperties.isEnabled()) {
+            return;
+        }
         if (!mqttCommandPublisher.isEnabled()) {
             log.debug("MQTT command publishing disabled, skipping command {}", event.command().commandId());
             return;

@@ -15,14 +15,20 @@ import java.util.List;
 public class GatewayRuntimeService {
 
     private final GatewayRuntimeSnapshotService gatewayRuntimeSnapshotService;
+    private final NeuronExProperties neuronExProperties;
+    private final NeuronExRuntimeService neuronExRuntimeService;
     private final RestClient restClient;
     private final String runtimeBaseUrl;
 
     public GatewayRuntimeService(
             GatewayRuntimeSnapshotService gatewayRuntimeSnapshotService,
+            NeuronExProperties neuronExProperties,
+            NeuronExRuntimeService neuronExRuntimeService,
             @Value("${smartops.gateway.runtime-base-url:http://localhost:8090}") String runtimeBaseUrl
     ) {
         this.gatewayRuntimeSnapshotService = gatewayRuntimeSnapshotService;
+        this.neuronExProperties = neuronExProperties;
+        this.neuronExRuntimeService = neuronExRuntimeService;
         this.runtimeBaseUrl = runtimeBaseUrl;
         this.restClient = RestClient.builder()
                 .baseUrl(runtimeBaseUrl)
@@ -30,6 +36,9 @@ public class GatewayRuntimeService {
     }
 
     public GatewayRuntimeStatus status() {
+        if (neuronExProperties.isEnabled()) {
+            return neuronExRuntimeService.status();
+        }
         GatewayRuntimeStatus cachedStatus = gatewayRuntimeSnapshotService.latest();
         if (cachedStatus != null) {
             return cachedStatus;
@@ -43,6 +52,9 @@ public class GatewayRuntimeService {
     }
 
     public GatewayRuntimeStatus syncNow() {
+        if (neuronExProperties.isEnabled()) {
+            return neuronExRuntimeService.syncNow();
+        }
         try {
             GatewayRuntimeConfigSyncStatus configSync = restClient.post()
                     .uri("/gateway/config/sync")

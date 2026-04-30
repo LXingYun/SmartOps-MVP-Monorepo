@@ -51,6 +51,8 @@ type GatewayCollectorPoint = {
   address: string;
   unit: string;
   scale: number;
+  dataType: string;
+  attribute: string;
 };
 
 type GatewayCollector = {
@@ -109,6 +111,8 @@ type AdminView = "dashboard" | "gateway";
 
 const apiBase = import.meta.env.VITE_API_BASE ?? "http://localhost:8080/api";
 const tokenStorageKey = "smartops.admin.token";
+const neuronExDataTypes = ["BOOL", "INT16", "UINT16", "INT32", "UINT32", "FLOAT", "DOUBLE"] as const;
+const neuronExAttributes = ["READ", "READ_WRITE"] as const;
 
 async function requestJson<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
@@ -158,6 +162,8 @@ function createEmptyCollector(projectId: string): GatewayCollector {
         address: "",
         unit: "",
         scale: 1,
+        dataType: "FLOAT",
+        attribute: "READ",
       },
     ],
   };
@@ -406,7 +412,10 @@ export function App() {
       current
         ? {
             ...current,
-            points: [...current.points, { pointCode: "", address: "", unit: "", scale: 1 }],
+            points: [
+              ...current.points,
+              { pointCode: "", address: "", unit: "", scale: 1, dataType: "FLOAT", attribute: "READ" },
+            ],
           }
         : current,
     );
@@ -448,6 +457,8 @@ export function App() {
           pointCode: point.pointCode.trim(),
           address: point.address.trim(),
           unit: point.unit.trim(),
+          dataType: point.dataType.trim().toUpperCase(),
+          attribute: point.attribute.trim().toUpperCase(),
         })),
       };
 
@@ -526,14 +537,14 @@ export function App() {
         body: JSON.stringify({}),
       });
       setGatewayStatus(status);
-      setSaveMessage("Gateway config sync completed.");
+      setSaveMessage("NeuronEX sync completed.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message === "unauthorized") {
         handleLogout("Session expired. Please sign in again.");
         return;
       }
-      setGatewayError("Gateway sync failed. Please verify the gateway service and try again.");
+      setGatewayError("NeuronEX sync failed. Please verify the NeuronEX runtime and try again.");
     } finally {
       setSyncingGatewayRuntime(false);
     }
@@ -631,7 +642,7 @@ export function App() {
           className={view === "gateway" ? "switch-pill active" : "switch-pill"}
           onClick={() => setView("gateway")}
         >
-          Gateway config
+          Edge config
         </button>
       </section>
 
@@ -688,7 +699,7 @@ export function App() {
             <article className="card">
               <h2>Gateway Collectors</h2>
               <div className="metric">{gatewayCollectors.length}</div>
-              <p>Collector templates already prepared for future field rollout.</p>
+              <p>Platform-managed collector templates ready for NeuronEX edge rollout.</p>
             </article>
           </section>
 
@@ -805,11 +816,11 @@ export function App() {
             <div className="section-head">
               <div>
                 <p className="eyebrow">Gateway Config</p>
-                <h2>Collectors</h2>
+                <h2>NeuronEX-backed collectors</h2>
               </div>
               <div className="header-actions">
                 <button className="ghost-button" onClick={syncGatewayRuntime} disabled={syncingGatewayRuntime}>
-                  {syncingGatewayRuntime ? "Syncing..." : "Sync Gateway"}
+                  {syncingGatewayRuntime ? "Syncing..." : "Sync NeuronEX"}
                 </button>
                 <button className="ghost-button" onClick={startNewCollector}>
                   Create Collector
@@ -831,7 +842,7 @@ export function App() {
                   </span>
                 </div>
                 <div className="runtime-meta">
-                  <span>Source {gatewayStatus.configSync.source}</span>
+                  <span>Runtime source {gatewayStatus.configSync.source}</span>
                   <span>Last sync {formatTimestamp(gatewayStatus.configSync.lastSyncedAt)}</span>
                   <span>Last publish {formatTimestamp(gatewayStatus.lastPublishedAt)}</span>
                 </div>
@@ -845,7 +856,7 @@ export function App() {
               <div className="runtime-collector-stack">
                 <div className="section-head">
                   <div>
-                    <p className="eyebrow">Gateway Runtime</p>
+                    <p className="eyebrow">Runtime State</p>
                     <h2>Collector execution state</h2>
                   </div>
                 </div>
@@ -929,7 +940,7 @@ export function App() {
                     >
                       <option value="MODBUS_TCP">MODBUS_TCP</option>
                       <option value="OPC_UA">OPC_UA</option>
-                      <option value="BACNET" disabled>BACNET (coming soon)</option>
+                      <option value="BACNET">BACNET</option>
                       <option value="MQTT_BRIDGE" disabled>MQTT_BRIDGE (coming soon)</option>
                     </select>
                   </label>
@@ -1022,6 +1033,8 @@ export function App() {
                       <span>Address</span>
                       <span>Unit</span>
                       <span>Scale</span>
+                      <span>Data Type</span>
+                      <span>Attribute</span>
                       <span>Action</span>
                     </div>
                     {draftCollector.points.map((point, index) => (
@@ -1034,7 +1047,7 @@ export function App() {
                         <input
                           value={point.address}
                           onChange={(event) => updateDraftPoint(index, { address: event.target.value })}
-                          placeholder="ns=2;s=Demo.Dynamic.Scalar.Double"
+                          placeholder="1!400001 or ns=2;s=Demo.Dynamic.Scalar.Double"
                         />
                         <input
                           value={point.unit}
@@ -1048,6 +1061,26 @@ export function App() {
                           onChange={(event) => updateDraftPoint(index, { scale: Number(event.target.value) })}
                           placeholder="1"
                         />
+                        <select
+                          value={point.dataType}
+                          onChange={(event) => updateDraftPoint(index, { dataType: event.target.value })}
+                        >
+                          {neuronExDataTypes.map((item) => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={point.attribute}
+                          onChange={(event) => updateDraftPoint(index, { attribute: event.target.value })}
+                        >
+                          {neuronExAttributes.map((item) => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
                         <button className="ghost-button small-button" onClick={() => removePointRow(index)}>
                           Remove
                         </button>

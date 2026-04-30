@@ -75,7 +75,8 @@ body {
 
 .field select,
 .field textarea,
-.point-row input {
+.point-row input,
+.point-row select {
   border: 1px solid rgba(24, 32, 38, 0.12);
   border-radius: 16px;
   padding: 14px 16px;
@@ -91,7 +92,8 @@ body {
 .field input:focus,
 .field select:focus,
 .field textarea:focus,
-.point-row input:focus {
+.point-row input:focus,
+.point-row select:focus {
   outline: 2px solid rgba(20, 83, 45, 0.18);
   border-color: rgba(20, 83, 45, 0.38);
 }
@@ -408,7 +410,7 @@ h2 {
 
 .point-row {
   display: grid;
-  grid-template-columns: 1.1fr 1.3fr 0.8fr 0.7fr 88px;
+  grid-template-columns: 1.05fr 1.35fr 0.72fr 0.65fr 0.88fr 0.98fr 88px;
   gap: 10px;
   align-items: center;
 }

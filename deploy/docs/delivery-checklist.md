@@ -11,5 +11,5 @@
 1. Alarm raised when after-hours lighting power exceeds threshold
 2. Recommendation generated for lighting schedule verification
 3. Work order can be created from the alarm flow
-4. Gateway simulator pushes data and the dashboard updates
+4. NeuronEX uplink pushes data into TDengine and the dashboard updates
 5. Low-risk control command is audited and constrained by policy

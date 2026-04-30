@@ -134,9 +134,14 @@ create table if not exists gateway_collector_points (
     address varchar(255) not null,
     unit varchar(32) not null,
     scale double precision not null,
+    data_type varchar(32) not null default 'FLOAT',
+    attribute varchar(32) not null default 'READ',
     sort_order integer not null,
     primary key (collector_id, point_code)
 );
+
+alter table gateway_collector_points add column if not exists data_type varchar(32) not null default 'FLOAT';
+alter table gateway_collector_points add column if not exists attribute varchar(32) not null default 'READ';
 
 create table if not exists gateway_runtime_status (
     gateway_id varchar(128) primary key,

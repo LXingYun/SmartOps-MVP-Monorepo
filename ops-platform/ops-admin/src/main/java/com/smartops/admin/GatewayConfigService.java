@@ -2,6 +2,8 @@ package com.smartops.admin;
 
 import com.smartops.core.GatewayCollectorConfig;
 import com.smartops.core.GatewayCollectorPoint;
+import com.smartops.core.NeuronExDataType;
+import com.smartops.core.NeuronExTagAttribute;
 import jakarta.annotation.PostConstruct;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -42,11 +44,11 @@ public class GatewayConfigService {
                 "",
                 false,
                 30000L,
-                "照明配电回路样例，适合先接低风险读点与夜间照明场景。",
+                "Lighting example prepared for NeuronEX-backed low-risk control points.",
                 System.currentTimeMillis(),
                 List.of(
-                        new GatewayCollectorPoint("lighting_zone_l1_kw", "holding-register:1", "kW", 1.0),
-                        new GatewayCollectorPoint("lighting_zone_l1_state", "coil:1", "state", 1.0)
+                        new GatewayCollectorPoint("lighting_zone_l1_kw", "1!400001", "kW", 1.0, NeuronExDataType.FLOAT, NeuronExTagAttribute.READ),
+                        new GatewayCollectorPoint("lighting_zone_l1_state", "1!00001", "state", 1.0, NeuronExDataType.BOOL, NeuronExTagAttribute.READ_WRITE)
                 )
         ));
 
@@ -61,10 +63,10 @@ public class GatewayConfigService {
                 "",
                 false,
                 30000L,
-                "空调系统样例，适合先接送风温度与状态点位。",
+                "HVAC example prepared for NeuronEX-backed telemetry collection.",
                 System.currentTimeMillis(),
                 List.of(
-                        new GatewayCollectorPoint("ahu_supply_temp", "ns=2;s=Demo.Dynamic.Scalar.Double", "C", 1.0)
+                        new GatewayCollectorPoint("ahu_supply_temp", "ns=2;s=Demo.Dynamic.Scalar.Double", "C", 1.0, NeuronExDataType.DOUBLE, NeuronExTagAttribute.READ)
                 )
         ));
     }
@@ -74,7 +76,7 @@ public class GatewayConfigService {
                 """
                 select c.collector_id, c.protocol, c.project_id, c.device_id, c.endpoint, c.unit_id,
                        c.username, c.password, c.enabled, c.poll_interval_millis, c.notes, c.updated_at,
-                       p.point_code, p.address, p.unit, p.scale, p.sort_order
+                       p.point_code, p.address, p.unit, p.scale, p.data_type, p.attribute, p.sort_order
                 from gateway_collectors c
                 left join gateway_collector_points p on p.collector_id = c.collector_id
                 order by c.collector_id, p.sort_order
@@ -95,7 +97,9 @@ public class GatewayConfigService {
                         resultSet.getString("point_code"),
                         resultSet.getString("address"),
                         resultSet.getString("unit"),
-                        resultSet.getObject("scale") == null ? null : resultSet.getDouble("scale")
+                        resultSet.getObject("scale") == null ? null : resultSet.getDouble("scale"),
+                        resultSet.getString("data_type"),
+                        resultSet.getString("attribute")
                 )
         );
 
@@ -121,7 +125,9 @@ public class GatewayConfigService {
                         row.pointCode(),
                         row.address(),
                         row.unit(),
-                        row.scale() == null ? 1.0d : row.scale()
+                        row.scale() == null ? 1.0d : row.scale(),
+                        row.dataType() == null ? null : NeuronExDataType.valueOf(row.dataType()),
+                        row.attribute() == null ? null : NeuronExTagAttribute.valueOf(row.attribute())
                 ));
             }
         }
@@ -170,14 +176,16 @@ public class GatewayConfigService {
             jdbcTemplate.update(
                     """
                     insert into gateway_collector_points
-                    (collector_id, point_code, address, unit, scale, sort_order)
-                    values (?, ?, ?, ?, ?, ?)
+                    (collector_id, point_code, address, unit, scale, data_type, attribute, sort_order)
+                    values (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     config.collectorId(),
                     point.pointCode(),
                     point.address(),
                     point.unit(),
                     point.scale(),
+                    point.dataType().name(),
+                    point.attribute().name(),
                     index
             );
         }
@@ -226,6 +234,12 @@ public class GatewayConfigService {
             }
             if (point.address() == null || point.address().isBlank()) {
                 issues.add("address is required for point " + point.pointCode());
+            }
+            if (point.dataType() == null) {
+                issues.add("dataType is required for point " + point.pointCode());
+            }
+            if (point.attribute() == null) {
+                issues.add("attribute is required for point " + point.pointCode());
             }
         }
         return issues;
@@ -321,7 +335,9 @@ public class GatewayConfigService {
             String pointCode,
             String address,
             String unit,
-            Double scale
+            Double scale,
+            String dataType,
+            String attribute
     ) {
     }
 }
