@@ -13,10 +13,11 @@ There is no top-level build script. Each sub-project is built independently.
 **Platform (Spring Boot backend, port 8080)**
 ```bash
 cd ops-platform
-mvn clean install                   # build all modules
-mvn -pl ops-api spring-boot:run     # run platform API
-mvn test                            # run all tests
-mvn -pl ops-api test                # run single module tests
+mvn clean install                           # build all modules
+mvn -pl ops-api spring-boot:run             # run platform API
+mvn test                                    # run all tests
+mvn -pl ops-api test                        # run single module tests
+mvn -pl ops-api -Dtest=PlatformControllerTest test  # run one test class
 ```
 
 **Gateway (Spring Boot, port 8090)**
@@ -31,14 +32,16 @@ mvn test
 ```bash
 cd ops-web/admin
 npm install && npm run dev
-npm run build                       # tsc && vite build
+npm run build                               # tsc && vite build
+npm run preview
 ```
 
 **Web Screen (React/Vite, port 5174)**
 ```bash
 cd ops-web/screen
 npm install && npm run dev
-npm run build
+npm run build                               # tsc && vite build
+npm run preview                             # preview on 4174
 ```
 
 **Mobile App (Flutter)**
@@ -46,13 +49,13 @@ npm run build
 cd ops-app
 flutter pub get && flutter run
 flutter test
-flutter analyze                     # Dart static analysis
+flutter analyze                             # Dart static analysis
 ```
 
 **Full Stack (Docker Compose)**
 ```bash
 cd deploy/docker-compose
-docker-compose up                   # EMQX + TimescaleDB + platform + gateway
+docker-compose up                           # EMQX + TimescaleDB + platform + gateway
 ```
 
 ## Architecture
