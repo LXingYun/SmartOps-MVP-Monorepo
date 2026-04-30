@@ -1,0 +1,54 @@
+server:
+  port: 8090
+
+smartops:
+  gateway:
+    gateway-id: gw-sh-mall-01
+    platform-base-url: ${SMARTOPS_PLATFORM_BASE_URL:http://localhost:8080}
+    mqtt:
+      enabled: ${SMARTOPS_GATEWAY_MQTT_ENABLED:false}
+      broker-url: ${SMARTOPS_GATEWAY_MQTT_BROKER_URL:tcp://localhost:1883}
+      client-id: ${SMARTOPS_GATEWAY_MQTT_CLIENT_ID:}
+      username: ${SMARTOPS_GATEWAY_MQTT_USERNAME:}
+      password: ${SMARTOPS_GATEWAY_MQTT_PASSWORD:}
+      qos: ${SMARTOPS_GATEWAY_MQTT_QOS:1}
+      http-fallback-enabled: ${SMARTOPS_GATEWAY_MQTT_HTTP_FALLBACK_ENABLED:true}
+      telemetry-topic-template: ${SMARTOPS_GATEWAY_MQTT_TELEMETRY_TOPIC:telemetry/v1/%s/%s}
+      status-topic-template: ${SMARTOPS_GATEWAY_MQTT_STATUS_TOPIC:gateway/v1/%s/status}
+    remote-config:
+      enabled: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_ENABLED:true}
+      local-fallback-enabled: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_LOCAL_FALLBACK:true}
+      username: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_USERNAME:ops.admin}
+      password: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_PASSWORD:smartops123}
+      sync-interval-millis: ${SMARTOPS_GATEWAY_REMOTE_CONFIG_SYNC_INTERVAL:60000}
+    polling:
+      enabled: ${SMARTOPS_GATEWAY_POLLING_ENABLED:false}
+      fixed-delay-millis: ${SMARTOPS_GATEWAY_POLLING_DELAY:30000}
+    collectors:
+      - collector-id: lighting-modbus-demo
+        protocol: MODBUS_TCP
+        project-id: project-shanghai-mall
+        device-id: light-panel-01
+        endpoint: ${SMARTOPS_MODBUS_ENDPOINT:modbus-tcp://127.0.0.1:502}
+        unit-id: 1
+        enabled: false
+        points:
+          - point-code: lighting_zone_l1_kw
+            address: holding-register:1
+            unit: kW
+            scale: 1.0
+          - point-code: lighting_zone_l1_state
+            address: coil:1
+            unit: state
+            scale: 1.0
+      - collector-id: ahu-opcua-demo
+        protocol: OPC_UA
+        project-id: project-shanghai-mall
+        device-id: ahu-01
+        endpoint: ${SMARTOPS_OPCUA_ENDPOINT:opc.tcp://127.0.0.1:4840}
+        enabled: false
+        points:
+          - point-code: ahu_supply_temp
+            address: ns=2;s=Demo.Dynamic.Scalar.Double
+            unit: C
+            scale: 1.0

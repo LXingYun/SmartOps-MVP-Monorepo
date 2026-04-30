@@ -1,0 +1,37 @@
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+spring:
+  application:
+    name: smartops-platform
+  datasource:
+    url: ${SMARTOPS_DATASOURCE_URL:jdbc:h2:file:./data/smartops;MODE=PostgreSQL;AUTO_SERVER=TRUE}
+    username: ${SMARTOPS_DATASOURCE_USERNAME:sa}
+    password: ${SMARTOPS_DATASOURCE_PASSWORD:}
+    driver-class-name: ${SMARTOPS_DATASOURCE_DRIVER:org.h2.Driver}
+  sql:
+    init:
+      mode: always
+
+smartops:
+  auth:
+    session-hours: ${SMARTOPS_AUTH_SESSION_HOURS:12}
+  gateway:
+    runtime-base-url: ${SMARTOPS_GATEWAY_RUNTIME_BASE_URL:http://localhost:8090}
+  mqtt:
+    ingest:
+      enabled: ${SMARTOPS_MQTT_INGEST_ENABLED:false}
+      broker-url: ${SMARTOPS_MQTT_INGEST_BROKER_URL:tcp://localhost:1883}
+      client-id: ${SMARTOPS_MQTT_INGEST_CLIENT_ID:}
+      username: ${SMARTOPS_MQTT_INGEST_USERNAME:}
+      password: ${SMARTOPS_MQTT_INGEST_PASSWORD:}
+      telemetry-topic: ${SMARTOPS_MQTT_INGEST_TELEMETRY_TOPIC:telemetry/v1/+/+}
+      gateway-status-topic: ${SMARTOPS_MQTT_INGEST_GATEWAY_STATUS_TOPIC:gateway/v1/+/status}
+      qos: ${SMARTOPS_MQTT_INGEST_QOS:1}
+      retry-interval-millis: ${SMARTOPS_MQTT_INGEST_RETRY_INTERVAL:30000}
